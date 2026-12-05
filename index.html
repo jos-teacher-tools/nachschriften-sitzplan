@@ -317,13 +317,21 @@ function parseWorkbook(data){
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:"", raw:true});
   let h = rows.findIndex(r => r.some(c => /sch(ü|ue)ler/i.test(String(c))));
-  if (h < 0) throw new Error("Keine Kopfzeile mit „Schüler/in“ gefunden.");
+  if (h < 0) h = rows.findIndex(r => r.some(c => /^\s*(name|nachname|vorname)/i.test(String(c))) && r.some(c => /klasse/i.test(String(c))));
+  if (h < 0) throw new Error("Keine Kopfzeile mit „Schüler/in“ (oder „Name“ und „Klasse“) gefunden.");
   const head = rows[h].map(c => norm(c));
-  const col = re => head.findIndex(c => re.test(c));
-  const C = {
-    nr: col(/^nr/), typ: col(/(^na\b|nschr|art|typ)/), klasse: col(/klasse/), name: col(/sch(ü|ue)ler/),
-    lehrer: col(/lehr/), fach: col(/fach/), dauer: col(/(bearbeitungszeit|dauer|zeit|min)/), sonst: col(/(sonst|hilfs|bemerk|notiz)/)
-  };
+  const used = new Set();
+  /* Spalten nach Überschrift suchen, Reihenfolge egal; genauere Muster zuerst, jede Spalte nur einmal vergeben */
+  const col = (...res) => { for (const re of res){ const i = head.findIndex((c, j) => !used.has(j) && re.test(c)); if (i >= 0){ used.add(i); return i; } } return -1; };
+  const C = {};
+  C.sonst = col(/(sonst|hilfs|bemerk|notiz|hinweis)/);
+  C.name = col(/sch(ü|ue)ler/, /^(name|nachname)/);
+  C.klasse = col(/klasse/);
+  C.lehrer = col(/lehr/);
+  C.fach = col(/fach/);
+  C.dauer = col(/(bearbeitungszeit|dauer)/, /min/, /zeit/);
+  C.nr = col(/^(nr|lfd)/);
+  C.typ = col(/nschr/, /^na\b/, /(art|typ)/);
   const get = (r, k) => C[k] >= 0 ? r[C[k]] : "";
   const out = [], notes = [];
   for (let i = h+1; i < rows.length; i++){
