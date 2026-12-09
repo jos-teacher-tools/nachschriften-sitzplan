@@ -196,6 +196,7 @@ dialog h2{margin:0 0 10px;font-size:18px}
     <div id="sitelinks">
       <a href="Nachschriftenliste_leer.xlsx" download style="flex-basis:100%">⬇ Leere Excel-Liste herunterladen</a>
       <span style="flex-basis:100%">Deine Liste wird nur in deinem Browser verarbeitet und nicht hochgeladen.</span>
+      <a href="https://jos-teacher-tools.github.io/" data-local="../../Startseite/Webseite/index.html">← Alle Tools</a>
       <a href="datenschutz.html">Datenschutz</a>
       <a href="lizenzen.html">Lizenzen</a>
     </div>
@@ -902,5 +903,6 @@ $("tReset").onclick = () => {
 
 render(); tick(); setInterval(tick, 500);
 </script>
+<script>/* Lokal (Datei im Ordner) andere Links nutzen als online */if(location.protocol==="file:")document.querySelectorAll("a[data-local]").forEach(function(a){a.href=a.getAttribute("data-local")});</script>
 </body>
 </html>
