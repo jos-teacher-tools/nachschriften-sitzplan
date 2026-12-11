@@ -117,6 +117,12 @@ dialog h2{margin:0 0 10px;font-size:18px}
 #sitelinks a.support:hover{text-decoration:underline}
 .bar a.supportTop{font-size:13px;color:#2f5bd3;text-decoration:none;white-space:nowrap}
 .bar a.supportTop:hover{text-decoration:underline}
+#viewBar{display:none;position:fixed;top:6px;right:8px;z-index:1500;gap:8px;align-items:center;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 10px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#viewBar #vClock{font-variant-numeric:tabular-nums;font-size:18px;font-weight:700}
+body.viewmode header,body.viewmode #side{display:none}
+body.viewmode #viewBar{display:flex}
+body.viewmode #stageWrap{padding:2px;overflow:hidden}
+body.viewmode #room{pointer-events:none}
 @media print{
 
   @page{size:A4 landscape;margin:8mm}
@@ -150,6 +156,7 @@ dialog h2{margin:0 0 10px;font-size:18px}
     <button id="zoomOut" title="Verkleinern">−</button>
     <button id="zoomFit" title="An Fenster anpassen">Einpassen</button>
     <button id="zoomIn" title="Vergrößern">+</button>
+    <button id="btnView" title="Vollbild: nur den Sitzplan groß anzeigen (Ansichtsmodus, Esc beendet)">⛶ Vollbild</button>
     <span class="sep"></span>
     <button id="btnPrint">🖨 Drucken</button>
     <button id="btnExport" title="Sitzplan inkl. Raum als Datei sichern">💾 Sichern</button>
@@ -159,8 +166,8 @@ dialog h2{margin:0 0 10px;font-size:18px}
   </div>
   <div class="bar">
     <b>Timer:</b>
-    <button id="tStartNA" title="Startet alle NA-Timer, die noch nicht laufen">▶ NA starten <small>(13:15)</small></button>
-    <button id="tStartNS" title="Startet alle NSchr-Timer, die noch nicht laufen">▶ NSchr starten <small>(13:30)</small></button>
+    <button id="tStartNA" title="Startet alle NA-Timer, die noch nicht laufen">▶ Alle NA starten</button>
+    <button id="tStartNS" title="Startet alle NSchr-Timer, die noch nicht laufen">▶ Alle NSchr starten</button>
     <button id="tStartAll">▶ Alle starten</button>
     <button id="tPause">⏸ Alle anhalten</button>
     <button id="tReset" class="danger">↺ Timer zurücksetzen</button>
@@ -235,6 +242,7 @@ dialog h2{margin:0 0 10px;font-size:18px}
     </div>
   </form>
 </dialog>
+<div id="viewBar"><span id="vClock">--:--:--</span><button id="btnViewEnd" title="Vollbild beenden (Esc)">✕ Vollbild beenden</button></div>
 <div id="busy">Verteile Schüler/innen …</div>
 
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -266,7 +274,11 @@ function defaultDesks(){
   const xsLeft = [110, 435, 760], xsRight = [1180, 1505, 1830], ys = [110, 330, 550];
   let n = 1;
   for (const y of ys) for (const x of xsLeft) desks.push({id:"d"+(n++), x, y, seats:2});
-  for (const y of ys) for (const x of xsRight) desks.push({id:"d"+(n++), x, y, seats:2});
+  // rechts: hinten 3 Doppeltische; 2. und vorderste Reihe (am Pult) je 1 Einzeltisch (3. von rechts, am Gang) + 2 Doppeltische
+  for (const y of ys) for (let i = 0; i < 3; i++){
+    const single = y !== ys[0] && i === 0;
+    desks.push({id:"d"+(n++), x: single ? xsRight[0] + SEAT_W : xsRight[i], y, seats: single ? 1 : 2});
+  }
   return desks;
 }
 function freshState(){
@@ -280,6 +292,13 @@ function migrate(s){
   if (!s.room) s.room = {w:2240, h:1000};
   if (!s.openings) s.openings = defaultOpenings();
   if (!s.nextOpen) s.nextOpen = 10;
+  /* alter, unveränderter Standardraum (18 Doppeltische) -> neuer Standardraum */
+  const oldXs = [110, 435, 760, 1180, 1505, 1830], oldYs = [110, 330, 550];
+  if (s.desks.length === 18 && s.desks.every(d => d.seats === 2 && oldXs.includes(d.x) && oldYs.includes(d.y))){
+    const nd = defaultDesks(), keep = new Set(nd.filter(d => d.seats === 2).map(d => d.id));
+    s.desks = nd;
+    for (const k in s.seatOf){ const [did, seat] = String(s.seatOf[k]).split(":"); if (!keep.has(did) && !(seat === "0" && nd.some(d => d.id === did))) delete s.seatOf[k]; }
+  }
   return s;
 }
 function save(){ try{ localStorage.setItem(STORE, JSON.stringify(state)); }catch(e){} }
@@ -515,7 +534,7 @@ function timeHtml(s){
 }
 function tick(){
   const now = new Date();
-  $("clock").textContent = now.toLocaleTimeString("de-DE");
+  $("clock").textContent = $("vClock").textContent = now.toLocaleTimeString("de-DE");
   let changed = false;
   for (const s of state.students){
     if (s.start && remaining(s) <= 0){ s.acc = total(s); s.start = null; s.done = true; changed = true; }
@@ -613,7 +632,8 @@ function roomPoint(e){
 }
 function applyScale(){
   const wrap = $("stageWrap");
-  if (fitMode) scale = Math.min((wrap.clientWidth-24)/(RW()+16), (wrap.clientHeight-24)/(RH()+16));
+  const pad = document.body.classList.contains("viewmode") ? 6 : 24;
+  if (fitMode) scale = Math.min((wrap.clientWidth-pad)/(RW()+16), (wrap.clientHeight-pad)/(RH()+16));
   scale = Math.max(0.2, Math.min(2, scale));
   $("room").style.transform = `scale(${scale})`;
   $("stageInner").style.width = (RW()+16)*scale + "px";
@@ -852,7 +872,7 @@ $("btnResetAll").onclick = () => {
 };
 $("btnAddSingle").onclick = () => addDesk(1);
 $("btnResetRoom").onclick = () => {
-  if (!confirm("Raum auf die Standardaufstellung (2 × 9 Doppeltische) zurücksetzen? Die Schüler/innen werden danach neu verteilt.")) return;
+  if (!confirm("Raum auf die Standardaufstellung (16 Doppeltische, 2 Einzeltische) zurücksetzen? Die Schüler/innen werden danach neu verteilt.")) return;
   const fs = freshState(); state.desks = fs.desks; state.pult = fs.pult; state.room = fs.room; state.openings = fs.openings; state.seatOf = {};
   save(); if (state.students.length) runDistribution(); else render();
 };
@@ -869,6 +889,26 @@ $("room").addEventListener("click", e => {
 $("zoomIn").onclick = () => { fitMode = false; scale *= 1.15; applyScale(); };
 $("zoomOut").onclick = () => { fitMode = false; scale /= 1.15; applyScale(); };
 $("zoomFit").onclick = () => { fitMode = true; applyScale(); };
+/* Vollbild = Ansichtsmodus: nur der Sitzplan, so groß wie möglich, ohne Bearbeiten */
+let preViewFit = true, preViewScale = 1;
+function setView(on){
+  if (on === document.body.classList.contains("viewmode")) return;
+  if (on){
+    if (editing) $("btnEdit").click();
+    preViewFit = fitMode; preViewScale = scale;
+    document.body.classList.add("viewmode"); fitMode = true;
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+  } else {
+    document.body.classList.remove("viewmode"); fitMode = preViewFit; scale = preViewScale;
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+  applyScale();
+}
+$("btnView").onclick = () => setView(true);
+$("btnViewEnd").onclick = () => setView(false);
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setView(false); else applyScale(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("viewmode")) setView(false); });
 window.addEventListener("resize", applyScale);
 $("btnPrint").onclick = () => window.print();
 let preScale = null, preFit = null;
