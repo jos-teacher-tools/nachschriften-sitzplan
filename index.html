@@ -137,7 +137,7 @@ body.viewmode #room{pointer-events:none}
 <header>
   <div class="bar">
     <span class="title">Nachschriften · Sitzplan</span>
-    <button class="primary" id="btnLoad" title="Nachschriftenliste (Excel) hochladen">📂 Excel-Liste laden</button>
+    <button class="primary" id="btnLoad" title="Nachschriftenliste (Excel) hochladen">⬆ Excel-Liste importieren</button>
     <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv,.ods" hidden>
     <a class="btn" href="Nachschriftenliste_leer.xlsx" download title="Leere Nachschriftenliste zum Ausfüllen herunterladen" style="text-decoration:none;color:inherit">⬇ Leere Excel-Liste</a>
     <button id="btnDistribute" title="Alle nicht fixierten Schüler/innen neu auf die Plätze verteilen">🔀 Neu verteilen</button>
@@ -160,7 +160,7 @@ body.viewmode #room{pointer-events:none}
     <span class="sep"></span>
     <button id="btnPrint">🖨 Drucken</button>
     <button id="btnExport" title="Sitzplan inkl. Raum als Datei sichern">💾 Sichern</button>
-    <button id="btnImport" title="Gesicherten Sitzplan öffnen">📥 Öffnen</button>
+    <button id="btnImport" title="Gesicherten Sitzplan öffnen">📂 Öffnen</button>
     <input type="file" id="fileJson" accept=".json" hidden>
     <span id="clock">--:--:--</span>
   </div>
@@ -587,7 +587,7 @@ function render(){
   const un = state.students.filter(s => !state.seatOf[s.id]);
   $("unplaced").innerHTML = un.length ? un.map(s => cardHtml(s, false)).join("") :
     `<div class="hint">${state.students.length ? "Alle sitzen. Karte hierher ziehen, um sie vom Platz zu nehmen." : "Noch keine Liste geladen."}</div>`;
-  $("warnings").innerHTML = msgs.map(m => `<div class="${m.c}">${esc(m.t)}</div>`).join("") || `<div class="i">Excel-Liste laden, um zu beginnen.</div>`;
+  $("warnings").innerHTML = msgs.map(m => `<div class="${m.c}">${esc(m.t)}</div>`).join("") || `<div class="i">Excel-Liste importieren, um zu beginnen.</div>`;
   applyScale();
 }
 function wallGripsHtml(){
@@ -842,7 +842,7 @@ $("file").onchange = async e => {
   }catch(err){ alert("Die Datei konnte nicht gelesen werden:\n" + err.message); }
 };
 $("btnDistribute").onclick = () => {
-  if (!state.students.length){ alert("Bitte zuerst eine Excel-Liste laden."); return; }
+  if (!state.students.length){ alert("Bitte zuerst eine Excel-Liste importieren."); return; }
   if (state.students.some(s => s.start || s.acc) && !confirm("Timer laufen bereits. Trotzdem neu verteilen? (Die Timer bleiben erhalten.)")) return;
   runDistribution();
 };
