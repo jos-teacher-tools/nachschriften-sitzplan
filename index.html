@@ -131,6 +131,14 @@ body.viewmode #room{pointer-events:none}
   #stageWrap{overflow:visible;padding:0}
   .card .time{animation:none}
 }
+/* Schülersicht: Plan um 180° gedreht (wie die Klasse nach vorne schaut, z. B. am Beamer), Schrift bleibt lesbar */
+.vseg{display:inline-flex}
+.vseg button{border-radius:0;font-weight:600}
+.vseg button:first-child{border-radius:6px 0 0 6px}
+.vseg button:last-child{border-radius:0 6px 6px 0;border-left:none}
+.vseg button.on{background:#2f5bd3;border-color:#2f5bd3;color:#fff}
+body.sview #room .card,body.sview #pult,body.sview .open .lbl{transform:rotate(180deg)}
+body.sview .seat.empty::after{transform:rotate(calc(var(--cr,0deg) + 180deg))}
 </style>
 </head>
 <body>
@@ -152,6 +160,8 @@ body.viewmode #room{pointer-events:none}
       <button id="btnAddWindow">+ Fenster</button>
       <button id="btnResetRoom" class="danger">Standardraum</button>
     </span>
+    <span class="sep"></span>
+    <span class="vseg" role="group" aria-label="Ansicht des Sitzplans"><button data-sv="0" title="Lehrersicht: Pult unten – so, wie du vom Pult aus in die Klasse schaust">👩‍🏫 Lehrersicht</button><button data-sv="1" title="Schülersicht für den Beamer: alles um 180° gedreht, Pult oben, links und rechts vertauscht – so, wie die Klasse nach vorne schaut">🎓 Schülersicht</button></span>
     <span class="sep"></span>
     <button id="zoomOut" title="Verkleinern">−</button>
     <button id="zoomFit" title="An Fenster anpassen">Einpassen</button>
@@ -242,7 +252,7 @@ body.viewmode #room{pointer-events:none}
     </div>
   </form>
 </dialog>
-<div id="viewBar"><span id="vClock">--:--:--</span><button id="btnViewEnd" title="Vollbild beenden (Esc)">✕ Vollbild beenden</button></div>
+<div id="viewBar"><span id="vClock">--:--:--</span><span class="vseg" role="group" aria-label="Ansicht des Sitzplans"><button data-sv="0" title="Lehrersicht: Pult unten – so, wie du vom Pult aus in die Klasse schaust">👩‍🏫 Lehrersicht</button><button data-sv="1" title="Schülersicht für den Beamer: alles um 180° gedreht, Pult oben, links und rechts vertauscht – so, wie die Klasse nach vorne schaut">🎓 Schülersicht</button></span><button id="btnViewEnd" title="Vollbild beenden (Esc)">✕ Vollbild beenden</button></div>
 <div id="busy">Verteile Schüler/innen …</div>
 
 <script>/*! xlsx.js (C) 2013-present SheetJS -- http://sheetjs.com */
@@ -268,6 +278,9 @@ const NB_DY = DESK_H + 90;         // ... und Abstand nach vorne/hinten kleiner 
 /* ================= Zustand ================= */
 let state = load() || freshState();
 let scale = 1, fitMode = true, editing = false;
+const SVKEY = "nachschriften_sicht";   /* Lehrersicht/Schülersicht merken */
+let sview = false; try{ sview = localStorage.getItem(SVKEY) === "1"; }catch(e){}
+document.body.classList.toggle("sview", sview);
 
 function defaultDesks(){
   const desks = [];
@@ -635,7 +648,8 @@ function applyScale(){
   const pad = document.body.classList.contains("viewmode") ? 6 : 24;
   if (fitMode) scale = Math.min((wrap.clientWidth-pad)/(RW()+16), (wrap.clientHeight-pad)/(RH()+16));
   scale = Math.max(0.2, Math.min(2, scale));
-  $("room").style.transform = `scale(${scale})`;
+  const rm = $("room");   /* Schülersicht: um 180° gedreht (transform-origin oben links, daher zurückschieben) */
+  rm.style.transform = sview ? `scale(${scale}) translate(${rm.offsetWidth}px,${rm.offsetHeight}px) rotate(180deg)` : `scale(${scale})`;
   $("stageInner").style.width = (RW()+16)*scale + "px";
   $("stageInner").style.height = (RH()+16)*scale + "px";
 }
@@ -848,6 +862,7 @@ $("btnDistribute").onclick = () => {
 };
 $("btnAdd").onclick = () => openDialog(newStudent({}), true);
 $("btnEdit").onclick = () => {
+  if (!editing && sview) setSview(false);   /* Raum bearbeiten nur in der Lehrersicht */
   editing = !editing;
   $("btnEdit").classList.toggle("on", editing);
   $("btnEdit").textContent = editing ? "✔ Bearbeiten beenden" : "✏️ Raum bearbeiten";
@@ -886,6 +901,16 @@ $("room").addEventListener("click", e => {
   } else d.seats = d.seats === 2 ? 1 : 2;
   save(); render();
 });
+/* Lehrersicht / Schülersicht (Beamer): Raum um 180° drehen, Namen bleiben lesbar; Bearbeiten nur in der Lehrersicht */
+function setSview(on){
+  if (on && editing) $("btnEdit").click();
+  sview = on;
+  try{ localStorage.setItem(SVKEY, on ? "1" : "0"); }catch(e){}
+  document.body.classList.toggle("sview", on);
+  document.querySelectorAll("[data-sv]").forEach(b => b.classList.toggle("on", (b.dataset.sv === "1") === on));
+  render();
+}
+document.querySelectorAll("[data-sv]").forEach(b => { b.onclick = () => setSview(b.dataset.sv === "1"); b.classList.toggle("on", (b.dataset.sv === "1") === sview); });
 $("zoomIn").onclick = () => { fitMode = false; scale *= 1.15; applyScale(); };
 $("zoomOut").onclick = () => { fitMode = false; scale /= 1.15; applyScale(); };
 $("zoomFit").onclick = () => { fitMode = true; applyScale(); };
